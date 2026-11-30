@@ -28,4 +28,9 @@ export const TOOLS: Tool[] = [
     desc: "Stamp a diagonal text watermark across every page.",
     how: ["Add one PDF file.", "Type the watermark text.", "Select Add watermark to download the result."],
   },
+    {
+    slug: "ocr", title: "OCR: Image or PDF to Text",
+    desc: "Extract text from scanned PDFs and images, free.",
+    how: ["Add a scanned PDF or an image.", "Choose the language of the document.", "Select Extract text, then copy or download the result."],
+  },
 ];
