@@ -12,7 +12,8 @@ type Box = {
   text: string; orig: string; bg: [number, number, number]; fam: Fam; isNew?: boolean;
   bold: boolean; italic: boolean; underline: boolean; color: string; ofs: number; ofam: Fam; dirty?: boolean;
 };
-type PageData = { w: number; h: number; scale: number; img: string; boxes: Box[] };
+type Erase = { id: number; x: number; y: number; w: number; h: number; bg: [number, number, number] };
+type PageData = { w: number; h: number; scale: number; img: string; view: number[]; boxes: Box[]; erases: Erase[] };
 type TI = { str: string; transform: number[]; width: number; fontName: string };
 
 const MAX_PAGES = 30;
@@ -71,7 +72,7 @@ function buildBoxes(
     const d = ctx.getImageData(sx, sy, 1, 1).data;
     const text = l.text.trim();
     return {
-      id: `${pageNo}-${i}`, left: l.left, top, base: l.base, w: l.right - l.left, h: l.fs * 1.15,
+      id: `${pageNo}-${i}`, left: l.left, top, base: l.base, w: Math.max(l.right - l.left, text.length * l.fs * 0.3), h: l.fs * 1.15,
       fs: l.fs, text, orig: text, bg: [d[0], d[1], d[2]] as [number, number, number], fam: l.fam,
       bold: false, italic: false, underline: false, color: "#000000", ofs: l.fs, ofam: l.fam,
     };
@@ -82,7 +83,9 @@ export default function EditPdfPage() {
   const wrap = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [pages, setPages] = useState<PageData[]>([]);
-  const [mode, setMode] = useState<"edit" | "add">("edit");
+  const [mode, setMode] = useState<"edit" | "add" | "erase">("edit");
+  const ctxs = useRef<CanvasRenderingContext2D[]>([]);
+  const [drag, setDrag] = useState<{ pi: number; x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [sel, setSel] = useState<{ pi: number; id: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,7 +93,7 @@ export default function EditPdfPage() {
   const [error, setError] = useState("");
 
   async function load(f: File) {
-    setFile(f); setPages([]); setError(""); setNote(""); setBusy(true);
+    setFile(f); setPages([]); setError(""); setNote(""); setBusy(true); ctxs.current = [];
     try {
       const buf = await f.arrayBuffer();
       const pdfjs = await import("pdfjs-dist");
@@ -99,6 +102,7 @@ export default function EditPdfPage() {
       const avail = Math.min(wrap.current?.clientWidth ?? 800, 900);
       const total = Math.min(pdf.numPages, MAX_PAGES);
       const out: PageData[] = [];
+      let rotated = false;
       for (let n = 1; n <= total; n++) {
         const page = await pdf.getPage(n);
         const scale = avail / page.getViewport({ scale: 1 }).width;
@@ -109,11 +113,14 @@ export default function EditPdfPage() {
         const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
         const tc = await page.getTextContent();
-        out.push({ w: canvas.width, h: canvas.height, scale, img: canvas.toDataURL("image/jpeg", 0.92), boxes: buildBoxes(tc, vp, ctx, n) });
+        ctxs.current.push(ctx);
+        if (page.rotate) rotated = true;
+        out.push({ w: canvas.width, h: canvas.height, scale, img: canvas.toDataURL("image/jpeg", 0.92), view: page.view, boxes: buildBoxes(tc, vp, ctx, n), erases: [] });
       }
       setPages(out);
       const chars = out.reduce((s, p) => s + p.boxes.length, 0);
       if (!chars) setNote("No editable text was found. This looks like a scanned PDF. Run it through the OCR tool first, or use Add text.");
+      else if (rotated) setNote("This PDF has rotated pages, so edits on those pages may land in the wrong place. Check the downloaded file.");
       else if (pdf.numPages > MAX_PAGES) setNote(`Only the first ${MAX_PAGES} pages are shown and will be saved in the editor view.`);
     } catch {
       setError("This PDF could not be opened. It may be damaged or password-protected.");
@@ -155,6 +162,39 @@ export default function EditPdfPage() {
     patch(sel.pi, sel.id, { text: selBox.orig, fs: selBox.ofs, fam: selBox.ofam, bold: false, italic: false, underline: false, color: "#000000", dirty: false });
   };
 
+  function pdown(pi: number, e: React.PointerEvent<HTMLDivElement>) {
+    if (mode !== "erase") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    setDrag({ pi, x0: x, y0: y, x1: x, y1: y });
+  }
+  function pmove(pi: number, e: React.PointerEvent<HTMLDivElement>) {
+    if (!drag || drag.pi !== pi) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setDrag({ ...drag, x1: e.clientX - r.left, y1: e.clientY - r.top });
+  }
+  function pup(pi: number) {
+    if (!drag || drag.pi !== pi) return;
+    const x = Math.min(drag.x0, drag.x1), y = Math.min(drag.y0, drag.y1);
+    const w = Math.abs(drag.x1 - drag.x0), h = Math.abs(drag.y1 - drag.y0);
+    setDrag(null);
+    if (w < 4 || h < 4) return;
+    let bg: [number, number, number] = [255, 255, 255];
+    const ctx = ctxs.current[pi];
+    if (ctx) {
+      const d = ctx.getImageData(Math.max(0, Math.floor(x) - 3), Math.min(ctx.canvas.height - 1, Math.floor(y + h / 2)), 1, 1).data;
+      bg = [d[0], d[1], d[2]];
+    }
+    setPages((all) => all.map((pg, i) => (i !== pi ? pg : { ...pg, erases: [...pg.erases, { id: Date.now(), x, y, w, h, bg }] })));
+  }
+  function undoErase() {
+    let bestPi = -1, bestId = -1;
+    for (let pi = 0; pi < pages.length; pi++) for (const er of pages[pi].erases) if (er.id > bestId) { bestId = er.id; bestPi = pi; }
+    if (bestPi < 0) return;
+    setPages((all) => all.map((pg, i) => (i !== bestPi ? pg : { ...pg, erases: pg.erases.filter((er) => er.id !== bestId) })));
+  }
+
   async function save() {
     if (!file) return;
     setBusy(true); setError("");
@@ -170,17 +210,22 @@ export default function EditPdfPage() {
       for (let i = 0; i < pages.length; i++) {
         const p = pages[i];
         const page = docPages[i];
-        const { width: pw, height: ph } = page.getSize();
-        const sx = pw / p.w, sy = ph / p.h;
+        const vx0 = p.view[0], vy1 = p.view[3]; // page box origin, so offset or cropped pages still line up
+        for (const er of p.erases) {
+          page.drawRectangle({
+            x: vx0 + er.x / p.scale, y: vy1 - (er.y + er.h) / p.scale, width: er.w / p.scale, height: er.h / p.scale,
+            color: rgb(er.bg[0] / 255, er.bg[1] / 255, er.bg[2] / 255),
+          });
+        }
         for (const b of p.boxes) {
           if (!isChanged(b)) continue;
           const size = b.fs / p.scale;
-          const x = b.left * sx;
-          const y = ph - b.base * sy;
+          const x = vx0 + b.left / p.scale;
+          const y = vy1 - b.base / p.scale;
           if (!b.isNew) {
             const osize = b.ofs / p.scale; // cover the original text, whatever size it had
             page.drawRectangle({
-              x: x - 1, y: y - osize * 0.25, width: b.w * sx + 2, height: osize * 1.2,
+              x: x - 2, y: y - osize * 0.3, width: b.w / p.scale + 4, height: osize * 1.45,
               color: rgb(b.bg[0] / 255, b.bg[1] / 255, b.bg[2] / 255),
             });
           }
@@ -202,7 +247,7 @@ export default function EditPdfPage() {
     setBusy(false);
   }
 
-  const modeBtn = (m: "edit" | "add", label: string) => (
+  const modeBtn = (m: "edit" | "add" | "erase", label: string) => (
     <button
       onClick={() => setMode(m)} aria-pressed={mode === m}
       className={`rounded-sm border px-4 py-2 text-sm font-semibold ${mode === m ? "border-navy bg-navy text-white" : "border-line bg-white hover:border-accent"}`}
@@ -226,8 +271,10 @@ export default function EditPdfPage() {
               <div className="flex flex-wrap items-center gap-2">
                 {modeBtn("edit", "Edit text")}
                 {modeBtn("add", "Add text")}
+                {modeBtn("erase", "Erase area")}
                 <span className="mr-auto text-sm text-ink/70">
-                  {mode === "edit" ? "Click any text on the page to change it." : "Click an empty spot on the page to type new text."}
+                  {mode === "edit" ? "Click any text on the page to change it." : mode === "add" ? "Click an empty spot on the page to type new text." : "Drag a box over anything you want to remove."}
+                  {mode === "erase" && <button onClick={undoErase} className="ml-3 rounded-sm border border-line bg-white px-3 py-1 text-ink hover:border-accent">Undo last erase</button>}
                 </span>
                 <button onClick={save} disabled={busy} className="rounded-sm bg-accent px-5 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-40">
                   {busy ? "Saving…" : "Download PDF"}
@@ -264,9 +311,17 @@ export default function EditPdfPage() {
             {pages.map((p, pi) => (
               <div
                 key={pi} onClick={(e) => addBox(pi, e)}
-                className={`relative mx-auto mb-8 border border-line shadow-md ${mode === "add" ? "cursor-text" : ""}`}
-                style={{ width: p.w, height: p.h, backgroundImage: `url(${p.img})`, backgroundSize: "100% 100%" }}
+                onPointerDown={(e) => pdown(pi, e)} onPointerMove={(e) => pmove(pi, e)} onPointerUp={() => pup(pi)}
+                className={`relative mx-auto mb-8 border border-line shadow-md ${mode === "add" ? "cursor-text" : mode === "erase" ? "cursor-crosshair" : ""}`}
+                style={{ width: p.w, height: p.h, backgroundImage: `url(${p.img})`, backgroundSize: "100% 100%", touchAction: mode === "erase" ? "none" : "auto" }}
               >
+                {p.erases.map((er) => (
+                  <div key={er.id} className="pointer-events-none absolute" style={{ left: er.x, top: er.y, width: er.w, height: er.h, background: `rgb(${er.bg.join(",")})` }} />
+                ))}
+                {drag?.pi === pi && (
+                  <div className="pointer-events-none absolute border border-dashed border-accent bg-white/60"
+                    style={{ left: Math.min(drag.x0, drag.x1), top: Math.min(drag.y0, drag.y1), width: Math.abs(drag.x1 - drag.x0), height: Math.abs(drag.y1 - drag.y0) }} />
+                )}
                 {p.boxes.map((b) => {
                   const visible = b.isNew || isChanged(b) || focus === b.id;
                   const selected = sel?.pi === pi && sel.id === b.id;
@@ -280,7 +335,7 @@ export default function EditPdfPage() {
                       style={{
                         left: b.left, top: b.top, height: b.h, lineHeight: `${b.h}px`, fontSize: b.fs,
                         width: Math.min(p.w - b.left, Math.max(b.w + 6, b.text.length * b.fs * 0.5)),
-                        fontFamily: FONT_CSS[b.fam],
+                        fontFamily: FONT_CSS[b.fam], pointerEvents: mode === "erase" ? "none" : "auto",
                         fontWeight: b.bold ? 700 : 400, fontStyle: b.italic ? "italic" : "normal",
                         textDecoration: b.underline ? "underline" : "none",
                         color: visible ? b.color : "transparent", caretColor: b.color,
