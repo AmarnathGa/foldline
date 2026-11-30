@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #14213d;
+  --color-gold: #c9a24a;
+  --color-ink: #1b2437;
+  --color-paper: #f6f5f1;
+  --color-line: #d9d6cc;
+  --color-accent: #8a6420;
+  --font-sans: var(--font-source), system-ui, sans-serif;
+  --font-serif: var(--font-baskerville), Georgia, serif;
+}
+
+body { background: var(--color-paper); color: var(--color-ink); font-size: 1.0625rem; }
+h1, h2, h3 { font-family: var(--font-serif); }
+:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
