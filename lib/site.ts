@@ -1,7 +1,7 @@
 // Change the name and URL here. They update everywhere on the site.
 export const SITE = {
   name: "Foldline PDF",
-  url: "https://foldlinepdf.work",
+  url: "https://www.foldlinepdf.work",
   tagline: "Free PDF tools to merge, split, compress and convert PDF files online.",
 };
 
