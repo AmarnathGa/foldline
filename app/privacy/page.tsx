@@ -14,7 +14,7 @@ export default function Privacy() {
         We may use analytics or advertising services that collect usage data such as pages visited and device type.
         Update this page to list the exact services you use and a contact email before you launch.
       </p>
-      <p className="mt-4">Contact: your-email@your-domain.com</p>
+      <p className="mt-4">Contact: nathamar069@gmail.com</p>
     </div>
   );
 }

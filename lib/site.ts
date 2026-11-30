@@ -1,8 +1,8 @@
 // Change the name and URL here. They update everywhere on the site.
 export const SITE = {
-  name: "Foldline",
-  url: "https://your-domain.com",
-  tagline: "PDF tools that run in your browser",
+  name: "Foldline PDF",
+  url: "https://foldlinepdf.work",
+  tagline: "Free PDF tools to merge, split, compress and convert PDF files online.",
 };
 
 export type Tool = { slug: string; title: string; desc: string; how: string[] };
