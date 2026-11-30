@@ -32,10 +32,10 @@ export default function Home() {
           Edit PDFs without uploading them.
         </h1>
         <p className="mt-6 max-w-xl text-lg text-white/80">
-          Merge, split, read scanned pages and more. Every tool runs inside your browser, so your documents stay on your device.
+          Click any text in your PDF to change it, add new text, or erase what you don't need. Every tool runs inside your browser, so your documents stay on your device.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link href="/merge-pdf" className="rounded-sm bg-gold px-6 py-3 font-semibold text-navy hover:brightness-110">Merge PDF</Link>
+          <Link href="/edit-pdf" className="rounded-sm bg-gold px-6 py-3 font-semibold text-navy hover:brightness-110">Edit a PDF</Link>
           <a href="#tools" className="rounded-sm border border-white/40 px-6 py-3 font-semibold hover:border-gold hover:text-gold">See all tools</a>
         </div>
       </section>
