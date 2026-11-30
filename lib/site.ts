@@ -9,10 +9,16 @@ export type Tool = { slug: string; title: string; desc: string; how: string[] };
 
 export const TOOLS: Tool[] = [
   {
+  slug: "edit-pdf", title: "Edit PDF",
+  desc: "Click on text in your PDF to change it, or add new text, right in your browser.",
+  how: ["Add your PDF file.", "Click any text on the page and type to change it, or use Add text.", "Select Download PDF to save the edited file."],
+  },
+  {
     slug: "merge-pdf", title: "Merge PDF",
     desc: "Combine several PDFs into one file, in the order you choose.",
     how: ["Add two or more PDF files.", "Use Up and Down to set the order.", "Select Merge PDFs to download the result."],
   },
+  
   {
     slug: "split-pdf", title: "Split PDF",
     desc: "Extract the pages you need into a new PDF.",
@@ -24,7 +30,7 @@ export const TOOLS: Tool[] = [
     how: ["Add your JPG or PNG images.", "Use Up and Down to set the page order.", "Select Create PDF to download it."],
   },
   {
-    slug: "watermark-pdf", title: "Add text to PDF",
+    slug: "watermark-pdf", title: "Add watermark text to PDF",
     desc: "Stamp a diagonal text watermark across every page.",
     how: ["Add one PDF file.", "Type the watermark text.", "Select Add watermark to download the result."],
   },

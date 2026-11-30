@@ -2,11 +2,11 @@ import Link from "next/link";
 import { TOOLS } from "@/lib/site";
 import ToolIcon from "./ToolIcon";
 
-export default function ToolShell({ slug, children }: { slug: string; children: React.ReactNode }) {
+export default function ToolShell({ slug, children, wide = false }: { slug: string; children: React.ReactNode; wide?: boolean }) {
   const tool = TOOLS.find((t) => t.slug === slug)!;
   const others = TOOLS.filter((t) => t.slug !== slug);
   return (
-    <div className="mx-auto max-w-3xl px-5 py-10">
+    <div className={`mx-auto px-5 py-10 ${wide ? "max-w-5xl" : "max-w-3xl"}`}>
       <p className="text-sm text-ink/60">
         <Link href="/" className="hover:text-accent">Home</Link> / {tool.title}
       </p>
