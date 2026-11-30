@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { Bricolage_Grotesque } from "next/font/google";
+import Script from "next/script";
+import "./globals.css";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import { SITE } from "@/lib/site";
+
+const font = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage" });
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE.url),
+  title: { default: `${SITE.name}: free PDF tools that run in your browser`, template: `%s | ${SITE.name}` },
+  description: "Merge, split, OCR and edit PDFs online. Free, and your files never leave your device.",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={font.variable}>
+      <body className="font-sans antialiased">
+        <Script src="https://www.googletagmanager.com/gtag/js?id=G-STTM32DX6T" strategy="afterInteractive" />
+        <Script id="ga-init" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', 'G-STTM32DX6T');
+          `}
+        </Script>
+        <Header />
+        <main>{children}</main>
+        <Footer />
+      </body>
+    </html>
+  );
+}
