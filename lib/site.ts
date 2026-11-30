@@ -1,0 +1,31 @@
+// Change the name and URL here. They update everywhere on the site.
+export const SITE = {
+  name: "Foldline",
+  url: "https://your-domain.com",
+  tagline: "PDF tools that run in your browser",
+};
+
+export type Tool = { slug: string; title: string; desc: string; how: string[] };
+
+export const TOOLS: Tool[] = [
+  {
+    slug: "merge-pdf", title: "Merge PDF",
+    desc: "Combine several PDFs into one file, in the order you choose.",
+    how: ["Add two or more PDF files.", "Use Up and Down to set the order.", "Select Merge PDFs to download the result."],
+  },
+  {
+    slug: "split-pdf", title: "Split PDF",
+    desc: "Extract the pages you need into a new PDF.",
+    how: ["Add one PDF file.", "Enter pages, for example 1-3, 5, 8-10.", "Select Extract pages to download the new file."],
+  },
+  {
+    slug: "images-to-pdf", title: "Images to PDF",
+    desc: "Turn JPG and PNG images into a single PDF.",
+    how: ["Add your JPG or PNG images.", "Use Up and Down to set the page order.", "Select Create PDF to download it."],
+  },
+  {
+    slug: "watermark-pdf", title: "Add text to PDF",
+    desc: "Stamp a diagonal text watermark across every page.",
+    how: ["Add one PDF file.", "Type the watermark text.", "Select Add watermark to download the result."],
+  },
+];
