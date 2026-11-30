@@ -6,10 +6,13 @@ import { SITE, TOOLS } from "@/lib/site";
 
 const font = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage" });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE.url),
-  title: { default: `${SITE.name}: ${SITE.tagline}`, template: `%s | ${SITE.name}` },
-  description: "Merge, split and edit PDFs online. Free, and your files never leave your device.",
+export const metadata = {
+  title: "Foldline PDF",
+  description: "PDF tools",
+
+  verification: {
+    google: "G91CG2-W1Xg4hRDCGQN9ocyPultpflZDcNR3edDdYY4",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
