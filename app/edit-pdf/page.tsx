@@ -1,15 +1,16 @@
 "use client";
 import { useRef, useState } from "react";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import ToolShell from "@/components/ToolShell";
 import Dropzone from "@/components/Dropzone";
-import { Action, ErrorText } from "@/components/ui";
+import { ErrorText } from "@/components/ui";
 import { download } from "@/lib/pdf";
 
 type Fam = "sans" | "serif" | "mono";
 type Box = {
   id: string; left: number; top: number; base: number; w: number; h: number; fs: number;
   text: string; orig: string; bg: [number, number, number]; fam: Fam; isNew?: boolean;
+  bold: boolean; italic: boolean; underline: boolean; color: string; ofs: number; ofam: Fam; dirty?: boolean;
 };
 type PageData = { w: number; h: number; scale: number; img: string; boxes: Box[] };
 type TI = { str: string; transform: number[]; width: number; fontName: string };
@@ -19,6 +20,17 @@ const FONT_CSS: Record<Fam, string> = {
   sans: "Helvetica, Arial, sans-serif",
   serif: "'Times New Roman', Times, serif",
   mono: "'Courier New', monospace",
+};
+
+const FONT_NAMES: Record<Fam, StandardFonts[]> = {
+  sans: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique, StandardFonts.HelveticaBoldOblique],
+  serif: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic],
+  mono: [StandardFonts.Courier, StandardFonts.CourierBold, StandardFonts.CourierOblique, StandardFonts.CourierBoldOblique],
+};
+const isChanged = (b: Box) => (b.isNew ? b.text !== "" : b.text !== b.orig || !!b.dirty);
+const hexToRgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
 
 // 2D matrix multiply, same maths as pdf.js Util.transform
@@ -61,6 +73,7 @@ function buildBoxes(
     return {
       id: `${pageNo}-${i}`, left: l.left, top, base: l.base, w: l.right - l.left, h: l.fs * 1.15,
       fs: l.fs, text, orig: text, bg: [d[0], d[1], d[2]] as [number, number, number], fam: l.fam,
+      bold: false, italic: false, underline: false, color: "#000000", ofs: l.fs, ofam: l.fam,
     };
   });
 }
@@ -71,6 +84,7 @@ export default function EditPdfPage() {
   const [pages, setPages] = useState<PageData[]>([]);
   const [mode, setMode] = useState<"edit" | "add">("edit");
   const [focus, setFocus] = useState<string | null>(null);
+  const [sel, setSel] = useState<{ pi: number; id: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -120,19 +134,37 @@ export default function EditPdfPage() {
     const box: Box = {
       id: `n-${Date.now()}`, left: x, top: y, base: y + fs * 0.85, w: 140, h: fs * 1.3, fs,
       text: "", orig: "", bg: [255, 255, 255], fam: "sans", isNew: true,
+      bold: false, italic: false, underline: false, color: "#000000", ofs: fs, ofam: "sans",
     };
     setPages((all) => all.map((pg, i) => (i !== pi ? pg : { ...pg, boxes: [...pg.boxes, box] })));
   }
+
+  const selBox = sel ? pages[sel.pi]?.boxes.find((b) => b.id === sel.id) : undefined;
+  const fmt = (p: Partial<Box>) => sel && patch(sel.pi, sel.id, { ...p, dirty: true });
+  const setSize = (pt: number) => {
+    if (!sel || !selBox || !(pt >= 4 && pt <= 200)) return;
+    const fs = pt * pages[sel.pi].scale;
+    fmt(selBox.isNew ? { fs, top: selBox.base - fs * 0.85, h: fs * 1.3 } : { fs });
+  };
+  const del = () => {
+    if (!sel || !selBox) return;
+    if (selBox.isNew) { remove(sel.pi, sel.id); setSel(null); } else patch(sel.pi, sel.id, { text: "" });
+  };
+  const reset = () => {
+    if (!sel || !selBox || selBox.isNew) return;
+    patch(sel.pi, sel.id, { text: selBox.orig, fs: selBox.ofs, fam: selBox.ofam, bold: false, italic: false, underline: false, color: "#000000", dirty: false });
+  };
 
   async function save() {
     if (!file) return;
     setBusy(true); setError("");
     try {
       const doc = await PDFDocument.load(await file.arrayBuffer());
-      const fonts = {
-        sans: await doc.embedFont(StandardFonts.Helvetica),
-        serif: await doc.embedFont(StandardFonts.TimesRoman),
-        mono: await doc.embedFont(StandardFonts.Courier),
+      const cache = new Map<string, PDFFont>();
+      const getFont = async (b: Box) => {
+        const name = FONT_NAMES[b.fam][(b.bold ? 1 : 0) + (b.italic ? 2 : 0)];
+        if (!cache.has(name)) cache.set(name, await doc.embedFont(name));
+        return cache.get(name)!;
       };
       const docPages = doc.getPages();
       for (let i = 0; i < pages.length; i++) {
@@ -141,17 +173,26 @@ export default function EditPdfPage() {
         const { width: pw, height: ph } = page.getSize();
         const sx = pw / p.w, sy = ph / p.h;
         for (const b of p.boxes) {
-          if (b.text === b.orig) continue;
+          if (!isChanged(b)) continue;
           const size = b.fs / p.scale;
           const x = b.left * sx;
           const y = ph - b.base * sy;
           if (!b.isNew) {
+            const osize = b.ofs / p.scale; // cover the original text, whatever size it had
             page.drawRectangle({
-              x: x - 1, y: y - size * 0.25, width: b.w * sx + 2, height: size * 1.2,
+              x: x - 1, y: y - osize * 0.25, width: b.w * sx + 2, height: osize * 1.2,
               color: rgb(b.bg[0] / 255, b.bg[1] / 255, b.bg[2] / 255),
             });
           }
-          if (b.text.trim()) page.drawText(b.text, { x, y, size, font: fonts[b.fam], color: rgb(0, 0, 0) });
+          if (b.text.trim()) {
+            const font = await getFont(b);
+            const color = hexToRgb(b.color);
+            page.drawText(b.text, { x, y, size, font, color });
+            if (b.underline) {
+              const lw = font.widthOfTextAtSize(b.text, size);
+              page.drawLine({ start: { x, y: y - size * 0.12 }, end: { x: x + lw, y: y - size * 0.12 }, thickness: Math.max(0.5, size * 0.06), color });
+            }
+          }
         }
       }
       download(await doc.save(), "edited.pdf");
@@ -181,13 +222,41 @@ export default function EditPdfPage() {
 
         {pages.length > 0 && (
           <>
-            <div className="sticky top-20 z-10 -mx-1 mb-6 flex flex-wrap items-center gap-2 border border-line bg-white px-3 py-2">
-              {modeBtn("edit", "Edit text")}
-              {modeBtn("add", "Add text")}
-              <span className="mr-auto text-sm text-ink/70">
-                {mode === "edit" ? "Click any text on the page to change it." : "Click an empty spot on the page to type new text."}
-              </span>
-              <Action className="!mt-0 px-5 py-2" disabled={busy} onClick={save}>{busy ? "Saving…" : "Download PDF"}</Action>
+            <div className="sticky top-20 z-10 mb-6 border border-line bg-white px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {modeBtn("edit", "Edit text")}
+                {modeBtn("add", "Add text")}
+                <span className="mr-auto text-sm text-ink/70">
+                  {mode === "edit" ? "Click any text on the page to change it." : "Click an empty spot on the page to type new text."}
+                </span>
+                <button onClick={save} disabled={busy} className="rounded-sm bg-accent px-5 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-40">
+                  {busy ? "Saving…" : "Download PDF"}
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-sm">
+                {selBox ? (
+                  <>
+                    <select aria-label="Font" value={selBox.fam} onChange={(e) => fmt({ fam: e.target.value as Fam })} className="rounded-sm border border-line bg-white px-2 py-1">
+                      <option value="sans">Helvetica</option>
+                      <option value="serif">Times</option>
+                      <option value="mono">Courier</option>
+                    </select>
+                    <label className="flex items-center gap-1">Size
+                      <input type="number" min={4} max={200} value={Math.round(selBox.fs / pages[sel!.pi].scale)} onChange={(e) => setSize(Number(e.target.value))} className="w-16 rounded-sm border border-line bg-white px-2 py-1" />
+                    </label>
+                    <button aria-label="Bold" aria-pressed={selBox.bold} onClick={() => fmt({ bold: !selBox.bold })} className={`w-8 rounded-sm border py-1 font-bold ${selBox.bold ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>B</button>
+                    <button aria-label="Italic" aria-pressed={selBox.italic} onClick={() => fmt({ italic: !selBox.italic })} className={`w-8 rounded-sm border py-1 italic ${selBox.italic ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>I</button>
+                    <button aria-label="Underline" aria-pressed={selBox.underline} onClick={() => fmt({ underline: !selBox.underline })} className={`w-8 rounded-sm border py-1 underline ${selBox.underline ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>U</button>
+                    <label className="flex items-center gap-1">Color
+                      <input type="color" value={selBox.color} onChange={(e) => fmt({ color: e.target.value })} className="h-8 w-10 cursor-pointer border border-line bg-white p-0.5" />
+                    </label>
+                    <button onClick={del} className="rounded-sm border border-line bg-white px-3 py-1 hover:border-red-700 hover:text-red-700">Delete text</button>
+                    {!selBox.isNew && <button onClick={reset} className="rounded-sm border border-line bg-white px-3 py-1 hover:border-accent">Reset line</button>}
+                  </>
+                ) : (
+                  <span className="text-ink/60">Click a line of text to change its font, size, color or style, or to delete it.</span>
+                )}
+              </div>
             </div>
             <p className="mb-6 text-sm text-ink/70">
               Edited text uses standard fonts (Helvetica, Times or Courier), so it can look slightly different from the original.
@@ -199,20 +268,22 @@ export default function EditPdfPage() {
                 style={{ width: p.w, height: p.h, backgroundImage: `url(${p.img})`, backgroundSize: "100% 100%" }}
               >
                 {p.boxes.map((b) => {
-                  const changed = b.text !== b.orig;
-                  const visible = b.isNew || changed || focus === b.id;
+                  const visible = b.isNew || isChanged(b) || focus === b.id;
+                  const selected = sel?.pi === pi && sel.id === b.id;
                   return (
                     <input
                       key={b.id} value={b.text} autoFocus={b.isNew && !b.text} aria-label="Page text"
                       onChange={(e) => patch(pi, b.id, { text: e.target.value })}
-                      onFocus={() => setFocus(b.id)}
-                      onBlur={() => { setFocus(null); if (b.isNew && !b.text.trim()) remove(pi, b.id); }}
-                      className="absolute m-0 border-0 p-0 outline-offset-0 hover:outline hover:outline-1 hover:outline-gold focus:outline focus:outline-2 focus:outline-gold"
+                      onFocus={() => { setFocus(b.id); setSel({ pi, id: b.id }); }}
+                      onBlur={() => { setFocus(null); if (b.isNew && !b.text.trim()) { remove(pi, b.id); setSel(null); } }}
+                      className={`absolute m-0 border-0 p-0 outline-offset-0 hover:outline hover:outline-1 hover:outline-gold ${selected ? "outline outline-2 outline-gold" : ""}`}
                       style={{
                         left: b.left, top: b.top, height: b.h, lineHeight: `${b.h}px`, fontSize: b.fs,
                         width: Math.min(p.w - b.left, Math.max(b.w + 6, b.text.length * b.fs * 0.5)),
                         fontFamily: FONT_CSS[b.fam],
-                        color: visible ? "#000" : "transparent", caretColor: "#000",
+                        fontWeight: b.bold ? 700 : 400, fontStyle: b.italic ? "italic" : "normal",
+                        textDecoration: b.underline ? "underline" : "none",
+                        color: visible ? b.color : "transparent", caretColor: b.color,
                         background: visible && !b.isNew ? `rgb(${b.bg.join(",")})` : "transparent",
                       }}
                     />
