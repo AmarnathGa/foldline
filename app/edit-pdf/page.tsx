@@ -1,12 +1,13 @@
 "use client";
 import { useRef, useState } from "react";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
 import ToolShell from "@/components/ToolShell";
 import Dropzone from "@/components/Dropzone";
 import { ErrorText } from "@/components/ui";
 import { download } from "@/lib/pdf";
 
-type Fam = "sans" | "serif" | "mono";
+type Fam = string; // a key from FONT_LIST below
 type Box = {
   id: string; left: number; top: number; base: number; w: number; h: number; fs: number;
   text: string; orig: string; bg: [number, number, number]; fam: Fam; isNew?: boolean;
@@ -17,11 +18,54 @@ type PageData = { w: number; h: number; scale: number; img: string; view: number
 type TI = { str: string; transform: number[]; width: number; fontName: string };
 
 const MAX_PAGES = 30;
-const FONT_CSS: Record<Fam, string> = {
-  sans: "Helvetica, Arial, sans-serif",
-  serif: "'Times New Roman', Times, serif",
-  mono: "'Courier New', monospace",
-};
+type FontDef = { key: string; label: string; css: string; group: string; id?: string; weights: number[]; italic: boolean };
+const std = (key: string, label: string, css: string): FontDef => ({ key, label, css, group: "Standard", weights: [400, 700], italic: true });
+const web = (id: string, label: string, group: string, generic: string, weights: number[], italic: boolean): FontDef => ({
+  key: id, id, label, group, weights, italic, css: `"fl-${id}", ${generic}`,
+});
+const FONT_LIST: FontDef[] = [
+  std("sans", "Helvetica", "Helvetica, Arial, sans-serif"),
+  std("serif", "Times", "'Times New Roman', Times, serif"),
+  std("mono", "Courier", "'Courier New', monospace"),
+  web("roboto", "Roboto", "Sans-serif", "sans-serif", [400, 700], true),
+  web("open-sans", "Open Sans", "Sans-serif", "sans-serif", [400, 700], true),
+  web("lato", "Lato", "Sans-serif", "sans-serif", [400, 700], true),
+  web("montserrat", "Montserrat", "Sans-serif", "sans-serif", [400, 700], true),
+  web("poppins", "Poppins", "Sans-serif", "sans-serif", [400, 700], true),
+  web("inter", "Inter", "Sans-serif", "sans-serif", [400, 700], false),
+  web("source-sans-3", "Source Sans", "Sans-serif", "sans-serif", [400, 700], true),
+  web("merriweather", "Merriweather", "Serif", "serif", [400, 700], true),
+  web("playfair-display", "Playfair Display", "Serif", "serif", [400, 700], true),
+  web("lora", "Lora", "Serif", "serif", [400, 700], true),
+  web("libre-baskerville", "Libre Baskerville", "Serif", "serif", [400, 700], true),
+  web("eb-garamond", "EB Garamond", "Serif", "serif", [400, 700], true),
+  web("roboto-mono", "Roboto Mono", "Monospace", "monospace", [400, 700], true),
+  web("source-code-pro", "Source Code Pro", "Monospace", "monospace", [400, 700], true),
+  web("dancing-script", "Dancing Script", "Handwriting and display", "cursive", [400, 700], false),
+  web("caveat", "Caveat", "Handwriting and display", "cursive", [400, 700], false),
+  web("pacifico", "Pacifico", "Handwriting and display", "cursive", [400], false),
+  web("lobster", "Lobster", "Handwriting and display", "cursive", [400], false),
+  web("oswald", "Oswald", "Handwriting and display", "sans-serif", [400, 700], false),
+  web("bebas-neue", "Bebas Neue", "Handwriting and display", "sans-serif", [400], false),
+];
+const FONTS: Record<string, FontDef> = Object.fromEntries(FONT_LIST.map((f) => [f.key, f]));
+const FONT_GROUPS = ["Standard", "Sans-serif", "Serif", "Monospace", "Handwriting and display"];
+
+// Extra fonts come from the Fontsource CDN (open-licensed Google Fonts) and are only downloaded when used.
+const fontUrl = (d: FontDef, w: number, italic: boolean) =>
+  `https://cdn.jsdelivr.net/fontsource/fonts/${d.id}@latest/latin-${w}-${italic ? "italic" : "normal"}.woff`;
+const webLoaded = new Set<string>();
+function ensureWebFont(d: FontDef) {
+  if (!d.id || webLoaded.has(d.id) || typeof document === "undefined") return;
+  webLoaded.add(d.id);
+  const v: [number, boolean][] = [[400, false]];
+  if (d.weights.includes(700)) v.push([700, false]);
+  if (d.italic) { v.push([400, true]); if (d.weights.includes(700)) v.push([700, true]); }
+  for (const [w, i] of v) {
+    new FontFace(`fl-${d.id}`, `url(${fontUrl(d, w, i)})`, { weight: String(w), style: i ? "italic" : "normal" })
+      .load().then((f) => document.fonts.add(f)).catch(() => {});
+  }
+}
 
 const FONT_NAMES: Record<Fam, StandardFonts[]> = {
   sans: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique, StandardFonts.HelveticaBoldOblique],
@@ -147,6 +191,15 @@ export default function EditPdfPage() {
   }
 
   const selBox = sel ? pages[sel.pi]?.boxes.find((b) => b.id === sel.id) : undefined;
+  const selDef = (selBox && FONTS[selBox.fam]) || FONTS.sans;
+  const canBold = selDef.id ? selDef.weights.includes(700) : true;
+  const canItalic = selDef.id ? selDef.italic : true;
+  const pickFont = (key: string) => {
+    const d = FONTS[key] ?? FONTS.sans;
+    ensureWebFont(d);
+    const cb = d.id ? d.weights.includes(700) : true, ci = d.id ? d.italic : true;
+    fmt({ fam: key, bold: !!selBox?.bold && cb, italic: !!selBox?.italic && ci });
+  };
   const fmt = (p: Partial<Box>) => sel && patch(sel.pi, sel.id, { ...p, dirty: true });
   const setSize = (pt: number) => {
     if (!sel || !selBox || !(pt >= 4 && pt <= 200)) return;
@@ -200,11 +253,28 @@ export default function EditPdfPage() {
     setBusy(true); setError("");
     try {
       const doc = await PDFDocument.load(await file.arrayBuffer());
+      doc.registerFontkit(fontkit);
       const cache = new Map<string, PDFFont>();
-      const getFont = async (b: Box) => {
-        const name = FONT_NAMES[b.fam][(b.bold ? 1 : 0) + (b.italic ? 2 : 0)];
-        if (!cache.has(name)) cache.set(name, await doc.embedFont(name));
-        return cache.get(name)!;
+      const getFont = async (b: Box): Promise<PDFFont> => {
+        const def = FONTS[b.fam] ?? FONTS.sans;
+        if (!def.id) {
+          const name = FONT_NAMES[def.key][(b.bold ? 1 : 0) + (b.italic ? 2 : 0)];
+          if (!cache.has(name)) cache.set(name, await doc.embedFont(name));
+          return cache.get(name)!;
+        }
+        const w = b.bold && def.weights.includes(700) ? 700 : 400;
+        const it = b.italic && def.italic;
+        const urls = [fontUrl(def, w, it), ...(w === 700 && it ? [fontUrl(def, 400, true)] : [])];
+        for (const url of urls) {
+          if (cache.has(url)) return cache.get(url)!;
+          const res = await fetch(url).catch(() => null);
+          if (res?.ok) {
+            const f = await doc.embedFont(await res.arrayBuffer(), { subset: true });
+            cache.set(url, f);
+            return f;
+          }
+        }
+        throw new Error(`FONT:The font ${def.label} could not be downloaded. Check your connection or choose another font.`);
       };
       const docPages = doc.getPages();
       for (let i = 0; i < pages.length; i++) {
@@ -231,6 +301,13 @@ export default function EditPdfPage() {
           }
           if (b.text.trim()) {
             const font = await getFont(b);
+            const def = FONTS[b.fam] ?? FONTS.sans;
+            if (def.id) {
+              const known = new Set(font.getCharacterSet());
+              for (const ch of b.text) {
+                if (!/\s/.test(ch) && !known.has(ch.codePointAt(0)!)) throw new Error(`FONT:${def.label} cannot draw the character "${ch}". Choose another font or remove it.`);
+              }
+            }
             const color = hexToRgb(b.color);
             page.drawText(b.text, { x, y, size, font, color });
             if (b.underline) {
@@ -241,7 +318,8 @@ export default function EditPdfPage() {
         }
       }
       download(await doc.save(), "edited.pdf");
-    } catch {
+    } catch (e) {
+      if (e instanceof Error && e.message.startsWith("FONT:")) { setError(e.message.slice(5)); setBusy(false); return; }
       setError("The PDF could not be saved. Your text may contain characters that the standard fonts cannot draw. Use plain Latin letters, numbers and common symbols.");
     }
     setBusy(false);
@@ -283,16 +361,18 @@ export default function EditPdfPage() {
               <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-sm">
                 {selBox ? (
                   <>
-                    <select aria-label="Font" value={selBox.fam} onChange={(e) => fmt({ fam: e.target.value as Fam })} className="rounded-sm border border-line bg-white px-2 py-1">
-                      <option value="sans">Helvetica</option>
-                      <option value="serif">Times</option>
-                      <option value="mono">Courier</option>
+                    <select aria-label="Font" value={selBox.fam} onChange={(e) => pickFont(e.target.value)} className="max-w-44 rounded-sm border border-line bg-white px-2 py-1">
+                      {FONT_GROUPS.map((g) => (
+                        <optgroup key={g} label={g}>
+                          {FONT_LIST.filter((f) => f.group === g).map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+                        </optgroup>
+                      ))}
                     </select>
                     <label className="flex items-center gap-1">Size
                       <input type="number" min={4} max={200} value={Math.round(selBox.fs / pages[sel!.pi].scale)} onChange={(e) => setSize(Number(e.target.value))} className="w-16 rounded-sm border border-line bg-white px-2 py-1" />
                     </label>
-                    <button aria-label="Bold" aria-pressed={selBox.bold} onClick={() => fmt({ bold: !selBox.bold })} className={`w-8 rounded-sm border py-1 font-bold ${selBox.bold ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>B</button>
-                    <button aria-label="Italic" aria-pressed={selBox.italic} onClick={() => fmt({ italic: !selBox.italic })} className={`w-8 rounded-sm border py-1 italic ${selBox.italic ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>I</button>
+                    <button aria-label="Bold" disabled={!canBold} aria-pressed={selBox.bold} onClick={() => fmt({ bold: !selBox.bold })} className={`w-8 rounded-sm border py-1 font-bold disabled:opacity-30 ${selBox.bold ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>B</button>
+                    <button aria-label="Italic" disabled={!canItalic} aria-pressed={selBox.italic} onClick={() => fmt({ italic: !selBox.italic })} className={`w-8 rounded-sm border py-1 italic disabled:opacity-30 ${selBox.italic ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>I</button>
                     <button aria-label="Underline" aria-pressed={selBox.underline} onClick={() => fmt({ underline: !selBox.underline })} className={`w-8 rounded-sm border py-1 underline ${selBox.underline ? "border-navy bg-navy text-white" : "border-line bg-white"}`}>U</button>
                     <label className="flex items-center gap-1">Color
                       <input type="color" value={selBox.color} onChange={(e) => fmt({ color: e.target.value })} className="h-8 w-10 cursor-pointer border border-line bg-white p-0.5" />
@@ -335,7 +415,7 @@ export default function EditPdfPage() {
                       style={{
                         left: b.left, top: b.top, height: b.h, lineHeight: `${b.h}px`, fontSize: b.fs,
                         width: Math.min(p.w - b.left, Math.max(b.w + 6, b.text.length * b.fs * 0.5)),
-                        fontFamily: FONT_CSS[b.fam], pointerEvents: mode === "erase" ? "none" : "auto",
+                        fontFamily: (FONTS[b.fam] ?? FONTS.sans).css, pointerEvents: mode === "erase" ? "none" : "auto",
                         fontWeight: b.bold ? 700 : 400, fontStyle: b.italic ? "italic" : "normal",
                         textDecoration: b.underline ? "underline" : "none",
                         color: visible ? b.color : "transparent", caretColor: b.color,
