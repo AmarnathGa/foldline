@@ -19,6 +19,16 @@ export const TOOLS: Tool[] = [
   how: ["Add a video (MP4, MOV, WebM or MKV).", "Drag the sliders to pick the part you want, and choose size, rotation or sound.", "Select Export, then download the result."],
   },
   {
+  slug: "video-overlay",
+  title: "Add Text to Video",
+  desc: "Add animated text, scrolling captions and images to your video, right in your browser.",
+  how: [
+    "Add your video.",
+    "Add text or an image, drag it into place, and choose an animation.",
+    "Press play to preview, then select Export video."
+  ],
+  },
+  {
     slug: "merge-pdf", title: "Merge PDF",
     desc: "Combine several PDFs into one file, in the order you choose.",
     how: ["Add two or more PDF files.", "Use Up and Down to set the order.", "Select Merge PDFs to download the result."],

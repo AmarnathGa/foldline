@@ -5,6 +5,7 @@ const GLYPHS: Record<string, string> = {
   "watermark-pdf": "M7 18l5-12 5 12M9 14h6",
   "edit-pdf": "M5 19l1-4 9-9 3 3-9 9zM13 8l3 3",
   "video-editor": "M4 6h11v12H4zM15 10l5-3v10l-5-3",
+  "video-overlay": "M4 6h16v12H4zM8 15h8M8 11h5",
   ocr: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10",
 };
 
