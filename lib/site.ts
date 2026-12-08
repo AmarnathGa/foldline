@@ -14,9 +14,9 @@ export const TOOLS: Tool[] = [
   how: ["Add your PDF file.", "Click any text on the page and type to change it, or use Add text.", "Select Download PDF to save the edited file."],
   },
   {
-  slug: "business-registration",
-  title: "Business Registration",
-  description: "Guide to choosing and registering a business structure."
+    slug: "business-registration", title: "Business Registration",
+    desc: "Choose a structure, plan registration, check GST and prepare a filing packet.",
+    how: ["Answer three questions to find a suitable structure.", "Follow the registration steps and check whether you need GST.", "Fill in the filing packet and download it to share with your CA or CS."],
   },
   {
   slug: "video-editor", title: "Video Editor",
