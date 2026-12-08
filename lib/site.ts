@@ -14,6 +14,11 @@ export const TOOLS: Tool[] = [
   how: ["Add your PDF file.", "Click any text on the page and type to change it, or use Add text.", "Select Download PDF to save the edited file."],
   },
   {
+  slug: "business-registration",
+  title: "Business Registration",
+  description: "Guide to choosing and registering a business structure."
+  },
+  {
   slug: "video-editor", title: "Video Editor",
   desc: "Trim, resize, rotate, mute and convert videos to MP4, GIF or MP3, right in your browser.",
   how: ["Add a video (MP4, MOV, WebM or MKV).", "Drag the sliders to pick the part you want, and choose size, rotation or sound.", "Select Export, then download the result."],
