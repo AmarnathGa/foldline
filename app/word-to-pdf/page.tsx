@@ -30,6 +30,7 @@ const fontCss = () =>
 
 async function convert(file: File, onProgress: (s: string) => void) {
   const { renderAsync } = await import("docx-preview");
+  const { toCanvas, getFontEmbedCSS } = await import("html-to-image");
   const html2canvas = (await import("html2canvas")).default;
 
   // Draw the document off-screen exactly as Word lays it out (fonts, colors, tables, images, headers, footers)
@@ -54,6 +55,20 @@ async function convert(file: File, onProgress: (s: string) => void) {
     const pages = Array.from(host.querySelectorAll<HTMLElement>("section.docx"));
     if (!pages.length) throw new Error("empty");
 
+    // The browser draws each page itself, so text, borders and line breaks match Word's layout.
+    // html2canvas is kept only as a backup for browsers where that fails.
+    const safari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const fontEmbedCSS = await getFontEmbedCSS(pages[0]).catch(() => undefined);
+    const snap = async (el: HTMLElement) => {
+      try {
+        const opts = { pixelRatio: 2, backgroundColor: "#ffffff", fontEmbedCSS };
+        if (safari) await toCanvas(el, opts).catch(() => null); // Safari needs a warm-up render
+        return await toCanvas(el, opts);
+      } catch {
+        return await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      }
+    };
+
     const pdf = await PDFDocument.create();
     pdf.setTitle(file.name.replace(/\.docx$/i, ""));
     const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -62,7 +77,7 @@ async function convert(file: File, onProgress: (s: string) => void) {
     for (let i = 0; i < pages.length; i++) {
       onProgress(`Converting page ${i + 1} of ${pages.length}…`);
       const el = pages[i];
-      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      const canvas = await snap(el);
       const b64 = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
       const img = await pdf.embedJpg(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
       const w = el.offsetWidth * 0.75, h = el.offsetHeight * 0.75; // CSS pixels to PDF points: the page keeps the size set in Word
