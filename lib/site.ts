@@ -16,7 +16,7 @@ export const TOOLS: Tool[] = [
   {
   slug: "word-to-pdf", title: "Word to PDF",
   desc: "Convert Word documents (.docx) to PDF in your browser, free.",
-  how: ["Add your Word file (.docx).", "Choose the font, page size and margins.", "Select Convert to PDF to download the result."],
+  how: ["Add your Word file (.docx).", "Select Convert to PDF and wait while each page is prepared.", "Your PDF downloads with the same fonts, layout and page size as the original."],
   },
   {
     slug: "business-registration", title: "Business Registration",
