@@ -11,6 +11,8 @@
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
     "@pdf-lib/fontkit": "^1.1.1",
+    "docx-preview": "^0.4.1",
+    "html2canvas": "^1.4.1",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.1",
     "next": "^15.1.0",
