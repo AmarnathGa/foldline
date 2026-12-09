@@ -14,6 +14,11 @@ export const TOOLS: Tool[] = [
   how: ["Add your PDF file.", "Click any text on the page and type to change it, or use Add text.", "Select Download PDF to save the edited file."],
   },
   {
+  slug: "word-to-pdf", title: "Word to PDF",
+  desc: "Convert Word documents (.docx) to PDF in your browser, free.",
+  how: ["Add your Word file (.docx).", "Choose the font, page size and margins.", "Select Convert to PDF to download the result."],
+  },
+  {
     slug: "business-registration", title: "Business Registration",
     desc: "Choose a structure, plan registration, check GST and prepare a filing packet.",
     how: ["Answer three questions to find a suitable structure.", "Follow the registration steps and check whether you need GST.", "Fill in the filing packet and download it to share with your CA or CS."],
